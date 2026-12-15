@@ -1605,6 +1605,9 @@ const FIREBASE_DB_URL = "https://santas-rooftop-run-default-rtdb.firebaseio.com"
         audio.playDrop();
         const count = state.powerups.multisack > 0 ? 3 : 1;
         const downImpulse = state.perks.heavyDrop > 0 ? 85 : -35;
+        // All presents from one throw share a "volley": with the 3X GIFTS sack,
+        // the combo only breaks if every present in the throw misses.
+        const volley = { pending: count, hit: false };
 
         for (let i = 0; i < count; i++) {
             const spreadVx = count === 1 ? 0 : (i - 1) * 48;
@@ -1618,7 +1621,8 @@ const FIREBASE_DB_URL = "https://santas-rooftop-run-default-rtdb.firebaseio.com"
                 spin: (Math.random() - 0.5) * 6,
                 palette,
                 bounced: false,
-                active: true
+                active: true,
+                volley
             });
         }
     }
@@ -1887,6 +1891,7 @@ const FIREBASE_DB_URL = "https://santas-rooftop-run-default-rtdb.firebaseio.com"
                     ) {
                         deliveredThisFrame = true;
                         ch.delivered = true;
+                        if (p.volley) { p.volley.hit = true; p.volley.pending--; }
                         state.giftsDelivered++;
                         state.stageGifts++;
 
@@ -1950,10 +1955,16 @@ const FIREBASE_DB_URL = "https://santas-rooftop-run-default-rtdb.firebaseio.com"
             }
 
             if (hitRoof || p.y > VIEW_H + 15) {
-                if (state.combo > 1) {
-                    spawnFloatingText(p.x, Math.min(p.y - 8, VIEW_H - 25), "COMBO LOST", "#f87171");
+                const v = p.volley;
+                if (v) v.pending--;
+                // Break the combo only once the whole throw has landed with no hits
+                const throwMissed = !v || (!v.hit && v.pending <= 0);
+                if (throwMissed) {
+                    if (state.combo > 1) {
+                        spawnFloatingText(p.x, Math.min(p.y - 8, VIEW_H - 25), "COMBO LOST", "#f87171");
+                    }
+                    state.combo = 1;
                 }
-                state.combo = 1;
                 audio.playMiss();
                 spawnParticles(p.x + 6, Math.min(p.y + 6, VIEW_H - 6), 6, ["#ffffff", "#cbd5e1"], 0.5, 90);
                 state.presents.splice(i, 1);
